@@ -1,3 +1,4 @@
+# Read-only extraction workflow; source archive and CSVs are never modified.
 name: Extract VIINA civilian-casualty candidates
 
 on:

@@ -171,7 +171,7 @@ def crosswalk(rows, filename):
             "same_date_settlement_incident_ids": ";".join(sorted(place_ids)),
             "date_region_context_incident_ids": ";".join(sorted(region_ids)),
         })
-    with (OUT / filename).open("w", encoding="utf-8-sig", newline="") as f:
+    with (out / filename).open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
         writer.writeheader()
         writer.writerows(results)
@@ -208,7 +208,7 @@ for inc in incidents:
         "death_wording_same_date_place_candidate_ids": ";".join(sorted(d["date_place"])),
         "all_civcas_status": "exact_source_url" if a["url"] else ("date_place_possible_overlap" if a["date_place"] else "no_candidate_match"),
     })
-with (OUT / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", newline="") as f:
+with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=list(coverage[0].keys()))
     writer.writeheader()
     writer.writerows(coverage)
@@ -247,8 +247,8 @@ audit = {
         "limits": "VIINA t_civcas_b identifies reports mentioning civilian casualties, not deaths specifically. One-per-day grouping can combine distinct events. No register record is changed."
     }
 }
-(OUT / "audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
-(OUT / "README.md").write_text(
+(out / "audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+(out / "README.md").write_text(
     "# VIINA / ukraine@war register cross-check\n\n"
     "Discovery-only crosswalk. No register records are changed or adjudicated.\n\n"
     "The all-candidate crosswalk covers every VIINA event_1pd group with t_civcas_b=1 in the 1 October–9 December 2026 window. Separate subsets flag death-related wording and death wording plus attack context while excluding obvious traffic/crime and possible negation wording. These lexical flags are not a casualty classification.\n\n"

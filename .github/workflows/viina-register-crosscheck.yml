@@ -43,3 +43,5 @@ jobs:
           retention-days: 30
 
 # Re-run after artifact-path correction.
+
+# Run with corrected cross-check script.

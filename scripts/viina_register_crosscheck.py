@@ -22,6 +22,7 @@ def norm_text(value):
 PLACE_ALIASES = {
     "kiev": "kyiv", "odessa": "odesa", "zaporizhzhya": "zaporizhzhia",
     "kropyvnytskyy": "kropyvnytskyi", "nikolaev": "mykolaiv",
+    "zaporizhia": "zaporizhzhia", "vinnytsya": "vinnytsia",
 }
 def norm_place(value):
     n = norm_text(value)
@@ -32,11 +33,11 @@ REGION_ALIASES = {
     "kiev": "kyiv region", "kyiv": "kyiv region",
     "odessa": "odesa region", "odesa": "odesa region",
     "donetsk": "donetsk region", "kharkiv": "kharkiv region",
-    "zaporizhzhya": "zaporizhzhia region", "zaporizhzhia": "zaporizhzhia region",
+    "zaporizhzhya": "zaporizhzhia region", "zaporizhzhia": "zaporizhzhia region", "zaporizhia": "zaporizhzhia region",
     "dnipropetrovs k": "dnipropetrovsk region", "dnipropetrovsk": "dnipropetrovsk region",
     "sumy": "sumy region", "chernihiv": "chernihiv region",
     "kherson": "kherson region", "mykolaiv": "mykolaiv region",
-    "poltava": "poltava region", "vinnytsia": "vinnytsia region",
+    "poltava": "poltava region", "vinnytsia": "vinnytsia region", "vinnytsya": "vinnytsia region",
     "kirovohrad": "kirovohrad region", "zhytomyr": "zhytomyr region",
     "volyn": "volyn region", "rivne": "rivne region",
     "ternopil": "ternopil region", "lviv": "lviv region",

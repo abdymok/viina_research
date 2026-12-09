@@ -40,3 +40,5 @@ jobs:
           name: viina-ukraine-war-register-crosscheck-2026-12-09
           path: crosscheck-output/
           retention-days: 30
+
+# Re-run after artifact-path correction.

@@ -51,6 +51,7 @@ jobs:
       - name: Preserve source extract and cross-check in repository
         run: |
           mkdir -p work/2026-12-09
+          rm -rf work/2026-12-09/viina-triage work/2026-12-09/crosscheck-output
           cp -R triage work/2026-12-09/viina-triage
           cp -R crosscheck-output work/2026-12-09/crosscheck-output
           git config user.name "github-actions[bot]"

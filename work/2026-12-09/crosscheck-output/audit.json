@@ -1,0 +1,70 @@
+{
+  "register_snapshot": {
+    "repository": "abdymok/40",
+    "commit": "37bde8bb5bed04c2d8e2c5d703846dde92797150",
+    "file": "fatality-ledger/incidents.json",
+    "incident_records": 241,
+    "incident_date_range": [
+      "2026-10-05",
+      "2026-12-07"
+    ],
+    "documented_deaths_sum": 567,
+    "source_records": 751
+  },
+  "viina": {
+    "source_candidate_rows": 4894,
+    "distinct_event_1pd_groups": 3601,
+    "all_civcas_groups": {
+      "rows": 3601,
+      "match_classes": {
+        "no_exact_or_date_place_match": 2124,
+        "incident_date_region_context_only": 38,
+        "report_date_region_context_only": 572,
+        "same_report_date_and_settlement": 810,
+        "same_incident_date_and_settlement": 32,
+        "exact_source_url": 25
+      },
+      "register_incidents_with_exact_url_overlap": 18,
+      "register_incidents_with_report_publication_date_and_place_overlap": 133,
+      "register_incidents_with_incident_date_and_place_overlap": 129,
+      "register_incidents_with_report_date_region_context": 202,
+      "register_incidents_with_incident_date_region_context": 193,
+      "register_incidents_with_no_overlap_even_at_region_level": 16
+    },
+    "death_wording_groups": {
+      "rows": 1328,
+      "match_classes": {
+        "no_exact_or_date_place_match": 545,
+        "incident_date_region_context_only": 12,
+        "report_date_region_context_only": 264,
+        "same_report_date_and_settlement": 466,
+        "same_incident_date_and_settlement": 22,
+        "exact_source_url": 19
+      },
+      "register_incidents_with_exact_url_overlap": 16,
+      "register_incidents_with_report_date_place_overlap": 127
+    },
+    "death_attack_review_groups": {
+      "rows": 1121,
+      "match_classes": {
+        "no_exact_or_date_place_match": 426,
+        "incident_date_region_context_only": 12,
+        "report_date_region_context_only": 237,
+        "same_report_date_and_settlement": 407,
+        "same_incident_date_and_settlement": 21,
+        "exact_source_url": 18
+      },
+      "register_incidents_with_exact_url_overlap": 15,
+      "register_incidents_with_report_date_place_overlap": 127
+    }
+  },
+  "method": {
+    "exact_source_url": "Normalized exact URL equality between VIINA source URLs and register source URLs. Strong source overlap, not independent verification.",
+    "same_report_date_and_settlement": "VIINA date is the source report publication date. Compare it with the register source published_at date and normalized incident settlement. Possible overlap only.",
+    "same_incident_date_and_settlement": "Compare VIINA report date with register incident date. Secondary diagnostic only; publication and incident dates can differ.",
+    "region_context": "Same date and normalized region; context only and not counted as a match.",
+    "no_match": "No URL, date/place or date/region overlap in this VIINA candidate subset. Does not prove absence from all VIINA data.",
+    "lexicon": "Broad multilingual headline flags for death wording, attack context, traffic/crime terms and possible negation. Triage flags only.",
+    "limits": "VIINA t_civcas_b identifies reports mentioning civilian casualties, not deaths specifically. One-per-day grouping can combine distinct events. No register record is changed."
+  }
+}

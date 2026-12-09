@@ -1,0 +1,144 @@
+name: Extract VIINA civilian-casualty candidates
+
+on:
+  push:
+    paths:
+      - ".github/workflows/viina-casualty-candidates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract and audit October-December candidates
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv, io, json, zipfile
+          from collections import Counter, defaultdict
+          from pathlib import Path
+
+          archive = Path("New folder.zip")
+          out = Path("viina-civilian-casualty-candidates")
+          out.mkdir(exist_ok=True)
+
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed: {bad}")
+              members = {Path(n).name: n for n in zf.namelist()}
+              label_name = "event_labels_latest_2026.csv"
+              info_name = "event_info_latest_2026.csv"
+              if label_name not in members or info_name not in members:
+                  raise SystemExit(f"Required CSVs not found. ZIP members: {list(members)}")
+
+              def read_csv(name):
+                  with zf.open(members[name]) as raw:
+                      wrapper = io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace", newline="")
+                      reader = csv.DictReader(wrapper)
+                      rows = list(reader)
+                      return reader.fieldnames or [], rows
+
+              label_fields, labels = read_csv(label_name)
+              info_fields, infos = read_csv(info_name)
+
+          start, end = "20261001", "20261209"
+          def in_window(row):
+              d = (row.get("date") or "").strip()
+              return start <= d <= end
+
+          label_window = [r for r in labels if in_window(r)]
+          info_window = [r for r in infos if in_window(r)]
+          candidates = [r for r in label_window if (r.get("t_civcas_b") or "").strip() == "1"]
+
+          info_by_id = defaultdict(list)
+          for row in info_window:
+              info_by_id[(row.get("event_id") or "").strip()].append(row)
+
+          label_ids = Counter((r.get("event_id") or "").strip() for r in label_window)
+          info_ids = Counter((r.get("event_id") or "").strip() for r in info_window)
+          candidate_ids = Counter((r.get("event_id") or "").strip() for r in candidates)
+
+          # Retain every source/info row for a matching event_id. If no match exists,
+          # retain the label row with blank info fields. No deduplication is performed.
+          shared = {"viina_version", "event_id", "event_id_1pd", "date"}
+          label_extra = [f for f in label_fields if f not in shared]
+          output_fields = list(info_fields) + ["label_" + f for f in label_extra] + ["join_info_rows_for_event_id"]
+          candidate_path = out / "civilian_casualty_candidates_2026-10-01_to_2026-12-09.csv"
+          with candidate_path.open("w", encoding="utf-8-sig", newline="") as fp:
+              writer = csv.DictWriter(fp, fieldnames=output_fields, extrasaction="ignore")
+              writer.writeheader()
+              for label in candidates:
+                  eid = (label.get("event_id") or "").strip()
+                  matches = info_by_id.get(eid, [])
+                  if not matches:
+                      matches = [{}]
+                  for info in matches:
+                      record = {f: info.get(f, "") for f in info_fields}
+                      # Preserve identifiers/date from the label table where info is absent.
+                      for f in ("viina_version", "event_id", "event_id_1pd", "date"):
+                          if not record.get(f):
+                              record[f] = label.get(f, "")
+                      for f in label_extra:
+                          record["label_" + f] = label.get(f, "")
+                      record["join_info_rows_for_event_id"] = len(info_by_id.get(eid, []))
+                      writer.writerow(record)
+
+          source_counts = Counter((r.get("source") or "").strip() or "[blank]" for r in infos
+                                  if in_window(r) and (r.get("event_id") or "").strip() in candidate_ids)
+          date_counts = Counter((r.get("date") or "").strip() for r in candidates)
+          candidate_urls = Counter((r.get("url") or "").strip() for r in infos
+                                   if in_window(r) and (r.get("event_id") or "").strip() in candidate_ids
+                                   and (r.get("url") or "").strip())
+          candidate_texts = Counter((r.get("text") or "").strip() for r in infos
+                                    if in_window(r) and (r.get("event_id") or "").strip() in candidate_ids
+                                    and (r.get("text") or "").strip())
+
+          report = {
+              "scope": {"start_date": start, "end_date": end, "filter": "event_labels_latest_2026.t_civcas_b == 1"},
+              "archive": archive.name,
+              "zip_integrity": "passed",
+              "input_rows": {"labels_all": len(labels), "info_all": len(infos),
+                             "labels_in_window": len(label_window), "info_in_window": len(info_window)},
+              "candidate_label_rows": len(candidates),
+              "candidate_unique_nonblank_event_ids": len([x for x in candidate_ids if x]),
+              "candidate_event_ids_repeated_in_label_rows": sum(1 for x,n in candidate_ids.items() if x and n > 1),
+              "label_event_ids_repeated_in_window": sum(1 for x,n in label_ids.items() if x and n > 1),
+              "info_event_ids_repeated_in_window": sum(1 for x,n in info_ids.items() if x and n > 1),
+              "candidate_ids_without_info_match": sum(1 for r in candidates if not info_by_id.get((r.get("event_id") or "").strip())),
+              "candidate_ids_with_multiple_info_rows": sum(1 for r in candidates if len(info_by_id.get((r.get("event_id") or "").strip(), [])) > 1),
+              "candidate_output_rows_after_one_to_many_join": sum(max(1, len(info_by_id.get((r.get("event_id") or "").strip(), []))) for r in candidates),
+              "candidate_source_rows_by_source": dict(source_counts.most_common()),
+              "candidate_label_rows_by_date": dict(sorted(date_counts.items())),
+              "candidate_info_rows_duplicate_url_groups": sum(1 for n in candidate_urls.values() if n > 1),
+              "candidate_info_rows_duplicate_text_groups": sum(1 for n in candidate_texts.values() if n > 1),
+              "event_id_1pd_distinct_in_candidate_labels": len({(r.get("event_id_1pd") or "").strip() for r in candidates if (r.get("event_id_1pd") or "").strip()}),
+              "label_columns": label_fields,
+              "info_columns": info_fields,
+              "interpretation": "Model-labelled candidate records only. t_civcas_b is a classifier label, not a count of deaths or proof that a civilian was killed. Rows and source reports may duplicate or describe the same underlying event."
+          }
+          (out / "audit.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          with (out / "README.txt").open("w", encoding="utf-8") as fp:
+              fp.write("VIINA civilian-casualty candidate extract\\n")
+              fp.write(f"Date window: {start} through {end}\\n")
+              fp.write("Filter: t_civcas_b == 1 in event_labels_latest_2026.csv\\n")
+              fp.write(f"Candidate label rows: {len(candidates)}\\n")
+              fp.write(f"Rows after preserving all event_id matches: {report['candidate_output_rows_after_one_to_many_join']}\\n")
+              fp.write("These are model-labelled leads, not verified incidents or casualty totals.\\n")
+              fp.write("See audit.json for join diagnostics and field inventories.\\n")
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload candidate extract and audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: viina-civilian-casualty-candidates-2026-10-01-to-2026-12-09
+          path: viina-civilian-casualty-candidates/
+          retention-days: 14

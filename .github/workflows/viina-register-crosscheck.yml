@@ -47,3 +47,5 @@ jobs:
 # Run with corrected cross-check script.
 
 # Include date-region-only incident coverage.
+
+# Run with source-publication-date matching.

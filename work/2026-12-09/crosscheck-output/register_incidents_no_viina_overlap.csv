@@ -1,0 +1,17 @@
+﻿incident_id,incident_date,settlement,region,documented_deaths,scope_classification,evidence_classification,all_civcas_exact_url_candidate_ids,all_civcas_same_report_date_place_candidate_ids,all_civcas_same_incident_date_place_candidate_ids,all_civcas_report_date_region_candidate_ids,all_civcas_incident_date_region_candidate_ids,death_attack_exact_url_candidate_ids,death_attack_same_report_date_place_candidate_ids,death_wording_exact_url_candidate_ids,death_wording_same_report_date_place_candidate_ids,all_civcas_status
+UA-ZAP-KOMYSHUVAHA-SHCHASLYVE-2026-10-21-FPV-CAR-STRIKE,2026-10-21,,Zaporizhia region,2,civilian,official_only,,,,,,,,,,no_candidate_match
+UA-ZAP-KUSHUHUM-2026-10-21-GUIDED-BOMB-STRIKE,2026-10-21,Kushuhum,Zaporizhia region,1,civilian,official_only,,,,,,,,,,no_candidate_match
+UA-ZAP-ORIKHIV-2026-10-30-FPV-STRIKE,2026-10-30,Orikhiv,Zaporizhia region,1,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-ZAP-KOMYSHUVAKHA-2026-11-01-POLICE-VEHICLE,2026-11-01,Near Komyshuvakha,Zaporizhia region,2,non_combatant_emergency_personnel,media_reported,,,,,,,,,,no_candidate_match
+UA-ZAP-BILENKE-2026-11-04-RSZO,2026-11-04,Bilenke,Zaporizhia region,1,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-ZAP-VILNIANSK-2026-11-04-RESIDENTIAL-DRONES,2026-11-04,Vilniansk,Zaporizhia region,2,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-DON-KRAMATORSK-2026-11-05-FPV-CIVILIAN-CAR,2026-11-05,Kramatorsk,Donetsk region,1,civilian,media_reported,,,,,,,,,,no_candidate_match
+UA-ZAP-ZAPORIZHIA-DISTRICT-2026-11-12-PASSENGER-BUS,2026-11-12,,Zaporizhia region,1,civilian,media_reported,,,,,,,,,,no_candidate_match
+UA-MYK-MYKOLAIV-2026-11-16-PORT-INDUSTRIAL-STRIKE,2026-11-16,Mykolaiv,Mykolaiv region,2,civilian,media_reported,,,,,,,,,,no_candidate_match
+UA-ZAP-BILENKE-2026-11-16-FPV,2026-11-16,Bilenke,Zaporizhia region,1,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-CHN-CHERNIHIV-REGION-2026-11-19-ENERGY-ATTACK,2026-11-19,,Chernihiv region,1,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-ZAP-ZAPORIZHIA-REGION-2026-11-20-ATTACK-CLUSTER,2026-11-20,Zaporizhia city and district,Zaporizhia region,2,civilian,media_reported,,,,,,,,,,no_candidate_match
+UA-ZAP-NOVOOLEKSANDRIVKA-2026-12-03-STRIKE,2026-12-03,Novooleksandrivka,Zaporizhia region,1,civilian,official_and_media,,,,,,,,,,no_candidate_match
+UA-DON-SLOVIANSK-2026-12-04-UTILITY-VEHICLE-FPV-STRIKE,2026-12-04,Sloviansk,Donetsk region,1,civilian,media_reported,,,,,,,,,,no_candidate_match
+UA-KHM-KHMELNYTSKY-DISTRICT-2026-12-05-RESIDENTIAL-STRIKE,2026-12-05,,Khmelnytsky region,1,civilian,official_only,,,,,,,,,,no_candidate_match
+UA-ZAP-BALABYNE-2026-12-05-FAB-3000-SHELTER,2026-12-05,Balabyne,Zaporizhia region,2,civilian,official_only,,,,,,,,,,no_candidate_match

@@ -1,0 +1,119 @@
+name: Inspect VIINA archive
+
+on:
+  push:
+    paths:
+      - ".github/workflows/viina-inspect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Inspect ZIP and CSV files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv, json, os, zipfile
+          from collections import Counter
+          from datetime import datetime
+          from pathlib import Path
+
+          archive = Path("New folder.zip")
+          if not archive.is_file():
+              raise SystemExit("Expected archive not found: New folder.zip")
+
+          out = Path("viina-inspection")
+          out.mkdir(exist_ok=True)
+          report = {
+              "archive": archive.name,
+              "archive_bytes": archive.stat().st_size,
+              "zip_members": [],
+              "files": []
+          }
+
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed at {bad}")
+              for info in zf.infolist():
+                  report["zip_members"].append({
+                      "name": info.filename,
+                      "compressed_bytes": info.compress_size,
+                      "uncompressed_bytes": info.file_size
+                  })
+                  if not info.filename.lower().endswith(".csv"):
+                      continue
+                  with zf.open(info, "r") as raw:
+                      import io
+                      text = io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace", newline="")
+                      reader = csv.DictReader(text)
+                      if not reader.fieldnames:
+                          raise SystemExit(f"No CSV header found in {info.filename}")
+                      fields = reader.fieldnames
+                      counts = {f: 0 for f in fields}
+                      blanks = Counter()
+                      values = {f: Counter() for f in fields}
+                      mins, maxs = {}, {}
+                      samples = []
+                      rows = 0
+                      for row in reader:
+                          rows += 1
+                          if len(samples) < 5:
+                              samples.append(row)
+                          for f in fields:
+                              value = (row.get(f) or "").strip()
+                              if not value:
+                                  blanks[f] += 1
+                                  continue
+                              counts[f] += 1
+                              if len(values[f]) <= 500:
+                                  values[f][value] += 1
+                              name = f.lower()
+                              if any(token in name for token in ("date", "time", "timestamp", "created", "updated")):
+                                  mins[f] = min(mins.get(f, value), value)
+                                  maxs[f] = max(maxs.get(f, value), value)
+
+                      col_report = []
+                      for f in fields:
+                          top = values[f].most_common(25)
+                          col_report.append({
+                              "name": f,
+                              "nonempty": counts[f],
+                              "blank": blanks[f],
+                              "distinct_seen_capped": len(values[f]),
+                              "top_values": [{"value": v, "count": n} for v, n in top],
+                              "lexical_min": mins.get(f),
+                              "lexical_max": maxs.get(f)
+                          })
+                      report["files"].append({
+                          "name": info.filename,
+                          "rows": rows,
+                          "columns": fields,
+                          "column_profiles": col_report,
+                          "sample_first_5_rows": samples
+                      })
+
+          (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          with (out / "summary.txt").open("w", encoding="utf-8") as f:
+              f.write(f"Archive: {report['archive']} ({report['archive_bytes']:,} bytes)\\n")
+              f.write("ZIP integrity: passed\\n\\n")
+              for item in report["files"]:
+                  f.write(f"{item['name']}: {item['rows']:,} rows, {len(item['columns'])} columns\\n")
+                  f.write("Columns: " + ", ".join(item["columns"]) + "\\n\\n")
+          print((out / "summary.txt").read_text(encoding="utf-8"))
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: viina-inspection-report
+          path: viina-inspection/
+          retention-days: 7

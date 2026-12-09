@@ -116,6 +116,20 @@ for group_id, rows in grouped.items():
     )
     groups.append(group)
 
+
+# Preserve the grouped triage tables as explicit intermediate outputs.
+def write_rows(filename, rows):
+    if not rows:
+        return
+    with (out / filename).open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+
+write_rows("viina_grouped_candidates.csv", groups)
+write_rows("viina_death_wording_candidates.csv", [g for g in groups if g["death_wording"]])
+write_rows("viina_death_attack_review_first.csv", [g for g in groups if g["first_review_lexicon_flag"]])
+
 by_url = defaultdict(set)
 by_report_date_place = defaultdict(set)
 by_report_date_region = defaultdict(set)

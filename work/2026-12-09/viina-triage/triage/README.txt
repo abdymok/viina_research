@@ -1,1 +1,0 @@
-VIINA civilian-casualty candidate extract\nDate window: 20261001 through 20261209\nFilter: t_civcas_b == 1 in event_labels_latest_2026.csv\nCandidate label rows: 4894\nRows after preserving all event_id matches: 4894\nThese are model-labelled leads, not verified incidents or casualty totals.\nSee audit.json for join diagnostics and field inventories.\n

@@ -7,12 +7,18 @@ on:
       - "scripts/viina_register_crosscheck.py"
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: read
+
 jobs:
   crosscheck:
     runs-on: ubuntu-latest
     steps:
       - name: Check out VIINA research
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Check out pinned register snapshot
         uses: actions/checkout@v4
@@ -42,12 +48,17 @@ jobs:
           path: crosscheck-output/
           retention-days: 30
 
-# Re-run after artifact-path correction.
-
-# Run with corrected cross-check script.
-
-# Include date-region-only incident coverage.
-
-# Run with source-publication-date matching.
-
-# Refresh crosswalk after place alias normalization.
+      - name: Preserve source extract and cross-check in repository
+        run: |
+          mkdir -p work/2026-12-09
+          cp -R triage work/2026-12-09/viina-triage
+          cp -R crosscheck-output work/2026-12-09/crosscheck-output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add work/2026-12-09
+          if git diff --cached --quiet; then
+            echo "No repository output changes to preserve."
+          else
+            git commit -m "Preserve 9 December VIINA register cross-check"
+            git push
+          fi

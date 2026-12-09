@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/viina-register-crosscheck.yml"
+      - "scripts/viina_register_crosscheck.py"
   workflow_dispatch:
 
 jobs:

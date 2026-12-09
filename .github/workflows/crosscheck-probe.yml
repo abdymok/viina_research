@@ -1,0 +1,10 @@
+name: Crosscheck syntax probe
+on:
+  push:
+    paths:
+      - ".github/workflows/crosscheck-probe.yml"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "workflow syntax and runner are available"

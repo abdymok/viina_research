@@ -6,10 +6,6 @@ on:
       - ".github/workflows/viina-register-crosscheck.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  actions: read
-
 jobs:
   crosscheck:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-name: Cross-check VIINA casualty candidates against ukraine-war-register
+name: Cross-check VIINA candidates against ukraine@war register
 
 on:
   push:
@@ -8,23 +8,23 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   crosscheck:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Check out VIINA research repository
+      - name: Check out VIINA research
         uses: actions/checkout@v4
 
-      - name: Check out pinned ukraine@war register snapshot
+      - name: Check out pinned register snapshot
         uses: actions/checkout@v4
         with:
           repository: abdymok/40
           ref: 37bde8bb5bed04c2d8e2c5d703846dde92797150
           path: register_snapshot
 
-      - name: Retrieve prior VIINA triage artifact
+      - name: Download VIINA triage artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -35,218 +35,10 @@ jobs:
             --output viina-triage.zip
           unzip -q viina-triage.zip -d triage
 
-      - name: Compare candidates with register
-        run: |
-          python - <<'PY'
-          import csv, json, re, unicodedata
-          from collections import defaultdict, Counter
-          from pathlib import Path
-          from urllib.parse import urlsplit, urlunsplit
+      - name: Run cross-check
+        run: python scripts/viina_register_crosscheck.py
 
-          base = Path("triage/viina-candidate-extract")
-          register_path = Path("register_snapshot/fatality-ledger/incidents.json")
-          incidents = json.loads(register_path.read_text(encoding="utf-8"))
-
-          def norm_text(value):
-              value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
-              value = value.lower().replace("’", "'").replace("'", "")
-              value = re.sub(r"[^a-z0-9]+", " ", value).strip()
-              return re.sub(r"\\s+", " ", value)
-
-          aliases = {
-              "kiev": "kyiv", "kyiv city": "kyiv",
-              "odessa": "odesa",
-              "zaporizhzhya": "zaporizhzhia",
-              "kropyvnytskyy": "kropyvnytskyi",
-              "dnepropetrovsk": "dnipropetrovsk",
-              "dnipropetrovs k": "dnipropetrovsk",
-              "nikolaev": "mykolaiv",
-          }
-          def norm_place(value):
-              n = norm_text(value)
-              return aliases.get(n, n)
-          def norm_region(value):
-              n = norm_text(value)
-              mapping = {
-                  "kiev city": "kyiv city", "kyiv city": "kyiv city",
-                  "kiev": "kyiv region", "kyiv": "kyiv region",
-                  "odessa": "odesa region", "odesa": "odesa region",
-                  "donetsk": "donetsk region", "donetsk region": "donetsk region",
-                  "kharkiv": "kharkiv region", "kharkiv region": "kharkiv region",
-                  "zaporizhzhya": "zaporizhzhia region", "zaporizhzhia": "zaporizhzhia region",
-                  "dnipropetrovs k": "dnipropetrovsk region", "dnipropetrovsk": "dnipropetrovsk region",
-                  "sumy": "sumy region", "chernihiv": "chernihiv region",
-                  "kherson": "kherson region", "mykolaiv": "mykolaiv region",
-                  "poltava": "poltava region", "vinnytsia": "vinnytsia region",
-                  "kirovohrad": "kirovohrad region", "zhytomyr": "zhytomyr region",
-                  "volyn": "volyn region", "rivne": "rivne region",
-                  "ternopil": "ternopil region", "lviv": "lviv region",
-                  "ivano frankivsk": "ivano frankivsk region", "chernivtsi": "chernivtsi region",
-                  "zakarpattia": "zakarpattia region", "cherkasy": "cherkasy region",
-              }
-              return mapping.get(n, n)
-
-          def norm_url(value):
-              value = str(value or "").strip()
-              if not value:
-                  return ""
-              try:
-                  p = urlsplit(value)
-                  host = (p.hostname or "").lower()
-                  if host.startswith("www."):
-                      host = host[4:]
-                  path = re.sub(r"/+$", "", p.path or "")
-                  return urlunsplit(("https", host, path, "", "")).lower()
-              except Exception:
-                  return value.rstrip("/").lower()
-
-          def split_pipe(value):
-              return [x.strip() for x in str(value or "").split(" | ") if x.strip()]
-
-          by_url = defaultdict(set)
-          by_date_place = defaultdict(list)
-          by_date_region = defaultdict(list)
-          for inc in incidents:
-              date = str(inc.get("incident_date") or "")
-              loc = inc.get("location") or {}
-              settlement = norm_place(loc.get("settlement"))
-              region = norm_region(loc.get("region"))
-              for src in inc.get("sources") or []:
-                  u = norm_url(src.get("url"))
-                  if u:
-                      by_url[u].add(inc["incident_id"])
-              if date and settlement:
-                  by_date_place[(date, settlement)].append(inc)
-              if date and region:
-                  by_date_region[(date, region)].append(inc)
-
-          def read_rows(name):
-              with (base / name).open(encoding="utf-8-sig", newline="") as f:
-                  return list(csv.DictReader(f))
-
-          narrow = read_rows("death_wording_attack_context_review_first.csv")
-          broad = read_rows("death_wording_candidates.csv")
-
-          def crosswalk(rows, output_name):
-              results = []
-              reverse = defaultdict(lambda: {"url": set(), "date_place": set()})
-              counts = Counter()
-              for row in rows:
-                  date_raw = str(row.get("date") or "").strip()
-                  date = date_raw[:4] + "-" + date_raw[4:6] + "-" + date_raw[6:8] if len(date_raw) == 8 else date_raw
-                  place = norm_place(row.get("places"))
-                  region = norm_region(row.get("oblasts"))
-                  cid = str(row.get("event_id_1pd") or "").strip()
-                  urls = [norm_url(x) for x in split_pipe(row.get("urls"))]
-                  url_ids = set()
-                  for u in urls:
-                      url_ids.update(by_url.get(u, set()))
-                  place_incs = by_date_place.get((date, place), []) if date and place else []
-                  place_ids = {x["incident_id"] for x in place_incs}
-                  if url_ids:
-                      match_class = "exact_source_url"
-                  elif place_ids:
-                      match_class = "same_date_and_settlement"
-                  else:
-                      match_class = "no_exact_or_date_place_match"
-                  for iid in url_ids:
-                      reverse[iid]["url"].add(cid)
-                  for iid in place_ids:
-                      reverse[iid]["date_place"].add(cid)
-                  counts[match_class] += 1
-                  results.append({
-                      **row,
-                      "match_class": match_class,
-                      "exact_source_url_incident_ids": ";".join(sorted(url_ids)),
-                      "same_date_settlement_incident_ids": ";".join(sorted(place_ids)),
-                      "register_candidates_same_date_region": ";".join(sorted(x["incident_id"] for x in by_date_region.get((date, region), []))),
-                  })
-              out = Path("crosscheck-output")
-              out.mkdir(exist_ok=True)
-              fields = list(results[0].keys()) if results else []
-              with (out / output_name).open("w", encoding="utf-8-sig", newline="") as f:
-                  w = csv.DictWriter(f, fieldnames=fields)
-                  w.writeheader()
-                  w.writerows(results)
-              return counts, reverse
-
-          out = Path("crosscheck-output")
-          out.mkdir(exist_ok=True)
-          narrow_counts, narrow_reverse = crosswalk(narrow, "viina_first_review_crosswalk.csv")
-          broad_counts, broad_reverse = crosswalk(broad, "viina_broad_death_wording_crosswalk.csv")
-
-          register_rows = []
-          for inc in incidents:
-              iid = inc["incident_id"]
-              n = narrow_reverse.get(iid, {"url": set(), "date_place": set()})
-              b = broad_reverse.get(iid, {"url": set(), "date_place": set()})
-              register_rows.append({
-                  "incident_id": iid,
-                  "incident_date": inc.get("incident_date"),
-                  "settlement": (inc.get("location") or {}).get("settlement"),
-                  "region": (inc.get("location") or {}).get("region"),
-                  "documented_deaths": inc.get("documented_deaths"),
-                  "scope_classification": inc.get("scope_classification"),
-                  "evidence_classification": inc.get("evidence_classification"),
-                  "first_review_exact_url_candidate_ids": ";".join(sorted(n["url"])),
-                  "first_review_same_date_place_candidate_ids": ";".join(sorted(n["date_place"])),
-                  "broad_exact_url_candidate_ids": ";".join(sorted(b["url"])),
-                  "broad_same_date_place_candidate_ids": ";".join(sorted(b["date_place"])),
-                  "first_review_status": "exact_source_url" if n["url"] else ("date_place_possible_overlap" if n["date_place"] else "no_candidate_in_first_review_subset"),
-                  "broad_status": "exact_source_url" if b["url"] else ("date_place_possible_overlap" if b["date_place"] else "no_candidate_in_broad_death_wording_subset"),
-              })
-          with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", newline="") as f:
-              w = csv.DictWriter(f, fieldnames=list(register_rows[0].keys()))
-              w.writeheader()
-              w.writerows(register_rows)
-
-          def unique_incident_count(reverse, kind):
-              return sum(1 for v in reverse.values() if v[kind])
-          audit = {
-              "register_snapshot": {
-                  "repository": "abdymok/40",
-                  "commit": "37bde8bb5bed04c2d8e2c5d703846dde92797150",
-                  "file": "fatality-ledger/incidents.json",
-                  "incident_records": len(incidents),
-                  "incident_date_range": [min(x["incident_date"] for x in incidents), max(x["incident_date"] for x in incidents)],
-                  "documented_deaths_sum": sum(int(x.get("documented_deaths") or 0) for x in incidents)
-              },
-              "viina_candidate_sets": {
-                  "first_review": {"rows": len(narrow), "class_counts": dict(narrow_counts),
-                                   "register_incidents_with_exact_url_overlap": unique_incident_count(narrow_reverse, "url"),
-                                   "register_incidents_with_date_place_overlap": unique_incident_count(narrow_reverse, "date_place")},
-                  "broad_death_wording": {"rows": len(broad), "class_counts": dict(broad_counts),
-                                          "register_incidents_with_exact_url_overlap": unique_incident_count(broad_reverse, "url"),
-                                          "register_incidents_with_date_place_overlap": unique_incident_count(broad_reverse, "date_place")}
-              },
-              "method": {
-                  "exact_source_url": "Normalized exact URL equality between VIINA source URLs and incident-ledger source URLs. Strong source overlap, not independent verification.",
-                  "same_date_and_settlement": "Exact incident date and normalized settlement-name equality. Possible overlap only; multiple distinct incidents can occur in one place on one day.",
-                  "date_region_context": "Same date and normalized region listed separately in each candidate row. Context only, not counted as a match.",
-                  "not_matched": "No exact URL or same-date/same-settlement match in this VIINA subset. Does not prove the incident is absent from all VIINA data.",
-                  "limits": "VIINA candidate subset is filtered by its model label and headline lexicon. VIINA's one-per-day grouping can combine reports about distinct incidents. No record is adjudicated, added, removed, or changed."
-              }
-          }
-          (out / "audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
-          (out / "README.md").write_text("""# VIINA / ukraine@war register cross-check
-
-This is a discovery-only crosswalk. It does not modify the register or adjudicate incidents.
-
-## Match classes
-- exact_source_url: a VIINA URL exactly matches a source URL attached to a register incident after conservative URL normalization.
-- same_date_and_settlement: the incident date and normalized settlement name match. This is a possible overlap, not a confirmed identity.
-- no_exact_or_date_place_match: neither test matched. This is not evidence that the incident is absent from the full VIINA dataset.
-
-The register snapshot is pinned to commit 37bde8bb5bed04c2d8e2c5d703846dde92797150 in abdymok/40. The candidate lists are from the VIINA triage artifact generated on 9 December 2026.
-
-The first-review subset and the broader death-wording subset are both cross-checked. Date/region coincidences are shown separately as context and are not counted as matches. Original source URLs, VIINA group IDs, headline text, and register incident IDs are retained in the crosswalks.
-
-Caution: VIINA's t_civcas_b identifies reports mentioning civilian casualties, not deaths specifically. Its one-per-day filter can group distinct events sharing date, place, and label combination. No match class is an adjudication.
-""", encoding="utf-8")
-          print(json.dumps(audit, ensure_ascii=False, indent=2))
-          PY
-
-      - name: Upload cross-check report
+      - name: Upload cross-check results
         uses: actions/upload-artifact@v4
         with:
           name: viina-ukraine-war-register-crosscheck-2026-12-09

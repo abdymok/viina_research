@@ -45,3 +45,5 @@ jobs:
 # Re-run after artifact-path correction.
 
 # Run with corrected cross-check script.
+
+# Include date-region-only incident coverage.

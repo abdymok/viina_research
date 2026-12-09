@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-BASE = Path("triage/viina-candidate-extract")
+BASE = next(Path("triage").rglob("death_wording_attack_context_review_first.csv")).parent
 REGISTER = Path("register_snapshot/fatality-ledger/incidents.json")
 OUT = Path("crosscheck-output")
 OUT.mkdir(exist_ok=True)

@@ -217,6 +217,9 @@ def crosswalk(rows, filename):
         writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
         writer.writeheader()
         writer.writerows(results)
+    if filename == "viina_death_attack_review_crosswalk.csv":
+        unmatched_period = [r for r in results if r["match_class"] == "no_exact_or_date_place_match" and "20261005" <= r["date"] <= "20261207"]
+        write_rows("unmatched_death_attack_groups_register_period.csv", unmatched_period)
     return counts, reverse
 
 def split_values(value):
@@ -266,6 +269,9 @@ with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", ne
     writer = csv.DictWriter(f, fieldnames=list(coverage[0].keys()))
     writer.writeheader()
     writer.writerows(coverage)
+
+write_rows("register_incidents_no_viina_overlap.csv", [r for r in coverage if r["all_civcas_status"] == "no_candidate_match"])
+write_rows("register_incidents_region_context_only.csv", [r for r in coverage if r["all_civcas_status"] in {"report_date_region_context_only", "incident_date_region_context_only"}])
 
 def count_matched(reverse, kind):
     return sum(1 for v in reverse.values() if v[kind])

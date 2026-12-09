@@ -134,7 +134,7 @@ for inc in incidents:
 
 def crosswalk(rows, filename):
     results = []
-    reverse = defaultdict(lambda: {"url": set(), "date_place": set()})
+    reverse = defaultdict(lambda: {"url": set(), "date_place": set(), "region": set()})
     counts = Counter()
     for row in rows:
         raw_date = str(row.get("date") or "").strip()
@@ -163,6 +163,8 @@ def crosswalk(rows, filename):
             reverse[iid]["url"].add(row["event_id_1pd"])
         for iid in place_ids:
             reverse[iid]["date_place"].add(row["event_id_1pd"])
+        for iid in region_ids:
+            reverse[iid]["region"].add(row["event_id_1pd"])
         counts[match_class] += 1
         results.append({
             **row,
@@ -189,9 +191,9 @@ death_counts, death_reverse = crosswalk(death_groups, "viina_death_wording_revie
 coverage = []
 for inc in incidents:
     iid = inc["incident_id"]
-    a = all_reverse.get(iid, {"url": set(), "date_place": set()})
-    r = review_reverse.get(iid, {"url": set(), "date_place": set()})
-    d = death_reverse.get(iid, {"url": set(), "date_place": set()})
+    a = all_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
+    r = review_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
+    d = death_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
     coverage.append({
         "incident_id": iid,
         "incident_date": inc.get("incident_date"),
@@ -202,11 +204,12 @@ for inc in incidents:
         "evidence_classification": inc.get("evidence_classification"),
         "all_civcas_exact_url_candidate_ids": ";".join(sorted(a["url"])),
         "all_civcas_same_date_place_candidate_ids": ";".join(sorted(a["date_place"])),
+        "all_civcas_same_date_region_context_candidate_ids": ";".join(sorted(a["region"])),
         "death_attack_exact_url_candidate_ids": ";".join(sorted(r["url"])),
         "death_attack_same_date_place_candidate_ids": ";".join(sorted(r["date_place"])),
         "death_wording_exact_url_candidate_ids": ";".join(sorted(d["url"])),
         "death_wording_same_date_place_candidate_ids": ";".join(sorted(d["date_place"])),
-        "all_civcas_status": "exact_source_url" if a["url"] else ("date_place_possible_overlap" if a["date_place"] else "no_candidate_match"),
+        "all_civcas_status": "exact_source_url" if a["url"] else ("date_place_possible_overlap" if a["date_place"] else ("date_region_context_only" if a["region"] else "no_candidate_match")),
     })
 with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=list(coverage[0].keys()))
@@ -215,6 +218,13 @@ with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", ne
 
 def count_matched(reverse, kind):
     return sum(1 for v in reverse.values() if v[kind])
+
+all_ids = {x["incident_id"] for x in incidents}
+url_ids = {iid for iid, v in all_reverse.items() if v["url"]}
+place_ids = {iid for iid, v in all_reverse.items() if v["date_place"]}
+region_ids = {iid for iid, v in all_reverse.items() if v["region"]}
+region_only_ids = region_ids - url_ids - place_ids
+no_context_ids = all_ids - url_ids - place_ids - region_ids
 
 audit = {
     "register_snapshot": {
@@ -230,7 +240,9 @@ audit = {
         "distinct_event_1pd_groups": len(groups),
         "all_civcas_groups": {"rows": len(groups), "match_classes": dict(all_counts),
                               "register_incidents_with_exact_url_overlap": count_matched(all_reverse, "url"),
-                              "register_incidents_with_same_date_place_overlap": count_matched(all_reverse, "date_place")},
+                              "register_incidents_with_same_date_place_overlap": count_matched(all_reverse, "date_place"),
+                              "register_incidents_with_date_region_context_only": len(region_only_ids),
+                              "register_incidents_with_no_url_place_or_region_context": len(no_context_ids)},
         "death_wording_groups": {"rows": len(death_groups), "match_classes": dict(death_counts),
                                  "register_incidents_with_exact_url_overlap": count_matched(death_reverse, "url"),
                                  "register_incidents_with_same_date_place_overlap": count_matched(death_reverse, "date_place")},

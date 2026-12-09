@@ -116,62 +116,87 @@ for group_id, rows in grouped.items():
     groups.append(group)
 
 by_url = defaultdict(set)
-by_date_place = defaultdict(list)
-by_date_region = defaultdict(list)
+by_report_date_place = defaultdict(set)
+by_report_date_region = defaultdict(set)
+by_incident_date_place = defaultdict(set)
+by_incident_date_region = defaultdict(set)
 for inc in incidents:
-    date = str(inc.get("incident_date") or "")
+    iid = inc["incident_id"]
+    incident_date = str(inc.get("incident_date") or "")
     loc = inc.get("location") or {}
     settlement = norm_place(loc.get("settlement"))
     region = norm_region(loc.get("region"))
+    if incident_date and settlement:
+        by_incident_date_place[(incident_date, settlement)].add(iid)
+    if incident_date and region:
+        by_incident_date_region[(incident_date, region)].add(iid)
     for source in inc.get("sources") or []:
         url = norm_url(source.get("url"))
         if url:
-            by_url[url].add(inc["incident_id"])
-    if date and settlement:
-        by_date_place[(date, settlement)].append(inc)
-    if date and region:
-        by_date_region[(date, region)].append(inc)
+            by_url[url].add(iid)
+        published_at = str(source.get("published_at") or "")[:10]
+        if published_at and settlement:
+            by_report_date_place[(published_at, settlement)].add(iid)
+        if published_at and region:
+            by_report_date_region[(published_at, region)].add(iid)
 
 def crosswalk(rows, filename):
     results = []
-    reverse = defaultdict(lambda: {"url": set(), "date_place": set(), "region": set()})
+    reverse = defaultdict(lambda: {
+        "url": set(), "report_place": set(), "incident_place": set(),
+        "report_region": set(), "incident_region": set()
+    })
     counts = Counter()
     for row in rows:
         raw_date = str(row.get("date") or "").strip()
-        date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 else raw_date
+        report_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 else raw_date
         places = [norm_place(x) for x in split_values(row.get("places"))]
         regions = [norm_region(x) for x in split_values(row.get("oblasts"))]
         urls = [norm_url(x) for x in split_values(row.get("urls"))]
         url_ids = set()
         for url in urls:
             url_ids.update(by_url.get(url, set()))
-        place_ids = set()
+        report_place_ids = set()
+        incident_place_ids = set()
+        report_region_ids = set()
+        incident_region_ids = set()
         for place in places:
-            place_ids.update(x["incident_id"] for x in by_date_place.get((date, place), []))
-        region_ids = set()
+            report_place_ids.update(by_report_date_place.get((report_date, place), set()))
+            incident_place_ids.update(by_incident_date_place.get((report_date, place), set()))
         for region in regions:
-            region_ids.update(x["incident_id"] for x in by_date_region.get((date, region), []))
+            report_region_ids.update(by_report_date_region.get((report_date, region), set()))
+            incident_region_ids.update(by_incident_date_region.get((report_date, region), set()))
         if url_ids:
             match_class = "exact_source_url"
-        elif place_ids:
-            match_class = "same_date_and_settlement"
-        elif region_ids:
-            match_class = "date_region_context_only"
+        elif report_place_ids:
+            match_class = "same_report_date_and_settlement"
+        elif incident_place_ids:
+            match_class = "same_incident_date_and_settlement"
+        elif report_region_ids:
+            match_class = "report_date_region_context_only"
+        elif incident_region_ids:
+            match_class = "incident_date_region_context_only"
         else:
             match_class = "no_exact_or_date_place_match"
         for iid in url_ids:
             reverse[iid]["url"].add(row["event_id_1pd"])
-        for iid in place_ids:
-            reverse[iid]["date_place"].add(row["event_id_1pd"])
-        for iid in region_ids:
-            reverse[iid]["region"].add(row["event_id_1pd"])
+        for iid in report_place_ids:
+            reverse[iid]["report_place"].add(row["event_id_1pd"])
+        for iid in incident_place_ids:
+            reverse[iid]["incident_place"].add(row["event_id_1pd"])
+        for iid in report_region_ids:
+            reverse[iid]["report_region"].add(row["event_id_1pd"])
+        for iid in incident_region_ids:
+            reverse[iid]["incident_region"].add(row["event_id_1pd"])
         counts[match_class] += 1
         results.append({
             **row,
             "match_class": match_class,
             "exact_source_url_incident_ids": ";".join(sorted(url_ids)),
-            "same_date_settlement_incident_ids": ";".join(sorted(place_ids)),
-            "date_region_context_incident_ids": ";".join(sorted(region_ids)),
+            "same_report_date_settlement_incident_ids": ";".join(sorted(report_place_ids)),
+            "same_incident_date_settlement_incident_ids": ";".join(sorted(incident_place_ids)),
+            "report_date_region_context_incident_ids": ";".join(sorted(report_region_ids)),
+            "incident_date_region_context_incident_ids": ";".join(sorted(incident_region_ids)),
         })
     with (out / filename).open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
@@ -191,9 +216,10 @@ death_counts, death_reverse = crosswalk(death_groups, "viina_death_wording_revie
 coverage = []
 for inc in incidents:
     iid = inc["incident_id"]
-    a = all_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
-    r = review_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
-    d = death_reverse.get(iid, {"url": set(), "date_place": set(), "region": set()})
+    empty = {"url": set(), "report_place": set(), "incident_place": set(), "report_region": set(), "incident_region": set()}
+    a = all_reverse.get(iid, empty)
+    r = review_reverse.get(iid, empty)
+    d = death_reverse.get(iid, empty)
     coverage.append({
         "incident_id": iid,
         "incident_date": inc.get("incident_date"),
@@ -203,13 +229,23 @@ for inc in incidents:
         "scope_classification": inc.get("scope_classification"),
         "evidence_classification": inc.get("evidence_classification"),
         "all_civcas_exact_url_candidate_ids": ";".join(sorted(a["url"])),
-        "all_civcas_same_date_place_candidate_ids": ";".join(sorted(a["date_place"])),
-        "all_civcas_same_date_region_context_candidate_ids": ";".join(sorted(a["region"])),
+        "all_civcas_same_report_date_place_candidate_ids": ";".join(sorted(a["report_place"])),
+        "all_civcas_same_incident_date_place_candidate_ids": ";".join(sorted(a["incident_place"])),
+        "all_civcas_report_date_region_candidate_ids": ";".join(sorted(a["report_region"])),
+        "all_civcas_incident_date_region_candidate_ids": ";".join(sorted(a["incident_region"])),
         "death_attack_exact_url_candidate_ids": ";".join(sorted(r["url"])),
-        "death_attack_same_date_place_candidate_ids": ";".join(sorted(r["date_place"])),
+        "death_attack_same_report_date_place_candidate_ids": ";".join(sorted(r["report_place"])),
         "death_wording_exact_url_candidate_ids": ";".join(sorted(d["url"])),
-        "death_wording_same_date_place_candidate_ids": ";".join(sorted(d["date_place"])),
-        "all_civcas_status": "exact_source_url" if a["url"] else ("date_place_possible_overlap" if a["date_place"] else ("date_region_context_only" if a["region"] else "no_candidate_match")),
+        "death_wording_same_report_date_place_candidate_ids": ";".join(sorted(d["report_place"])),
+        "all_civcas_status": "exact_source_url" if a["url"] else (
+            "report_date_place_possible_overlap" if a["report_place"] else (
+                "incident_date_place_possible_overlap" if a["incident_place"] else (
+                    "report_date_region_context_only" if a["report_region"] else (
+                        "incident_date_region_context_only" if a["incident_region"] else "no_candidate_match"
+                    )
+                )
+            )
+        ),
     })
 with (out / "register_incident_coverage.csv").open("w", encoding="utf-8-sig", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=list(coverage[0].keys()))
@@ -221,10 +257,11 @@ def count_matched(reverse, kind):
 
 all_ids = {x["incident_id"] for x in incidents}
 url_ids = {iid for iid, v in all_reverse.items() if v["url"]}
-place_ids = {iid for iid, v in all_reverse.items() if v["date_place"]}
-region_ids = {iid for iid, v in all_reverse.items() if v["region"]}
-region_only_ids = region_ids - url_ids - place_ids
-no_context_ids = all_ids - url_ids - place_ids - region_ids
+report_place_ids = {iid for iid, v in all_reverse.items() if v["report_place"]}
+incident_place_ids = {iid for iid, v in all_reverse.items() if v["incident_place"]}
+report_region_ids = {iid for iid, v in all_reverse.items() if v["report_region"]}
+incident_region_ids = {iid for iid, v in all_reverse.items() if v["incident_region"]}
+all_context_ids = url_ids | report_place_ids | incident_place_ids | report_region_ids | incident_region_ids
 
 audit = {
     "register_snapshot": {
@@ -234,28 +271,38 @@ audit = {
         "incident_records": len(incidents),
         "incident_date_range": [min(x["incident_date"] for x in incidents), max(x["incident_date"] for x in incidents)],
         "documented_deaths_sum": sum(int(x.get("documented_deaths") or 0) for x in incidents),
+        "source_records": sum(len(x.get("sources") or []) for x in incidents),
     },
     "viina": {
         "source_candidate_rows": len(source_rows),
         "distinct_event_1pd_groups": len(groups),
-        "all_civcas_groups": {"rows": len(groups), "match_classes": dict(all_counts),
-                              "register_incidents_with_exact_url_overlap": count_matched(all_reverse, "url"),
-                              "register_incidents_with_same_date_place_overlap": count_matched(all_reverse, "date_place"),
-                              "register_incidents_with_date_region_context_only": len(region_only_ids),
-                              "register_incidents_with_no_url_place_or_region_context": len(no_context_ids)},
-        "death_wording_groups": {"rows": len(death_groups), "match_classes": dict(death_counts),
-                                 "register_incidents_with_exact_url_overlap": count_matched(death_reverse, "url"),
-                                 "register_incidents_with_same_date_place_overlap": count_matched(death_reverse, "date_place")},
-        "death_attack_review_groups": {"rows": len(review_groups), "match_classes": dict(review_counts),
-                                       "register_incidents_with_exact_url_overlap": count_matched(review_reverse, "url"),
-                                       "register_incidents_with_same_date_place_overlap": count_matched(review_reverse, "date_place")},
+        "all_civcas_groups": {
+            "rows": len(groups), "match_classes": dict(all_counts),
+            "register_incidents_with_exact_url_overlap": len(url_ids),
+            "register_incidents_with_report_publication_date_and_place_overlap": len(report_place_ids),
+            "register_incidents_with_incident_date_and_place_overlap": len(incident_place_ids),
+            "register_incidents_with_report_date_region_context": len(report_region_ids),
+            "register_incidents_with_incident_date_region_context": len(incident_region_ids),
+            "register_incidents_with_no_overlap_even_at_region_level": len(all_ids - all_context_ids),
+        },
+        "death_wording_groups": {
+            "rows": len(death_groups), "match_classes": dict(death_counts),
+            "register_incidents_with_exact_url_overlap": count_matched(death_reverse, "url"),
+            "register_incidents_with_report_date_place_overlap": count_matched(death_reverse, "report_place"),
+        },
+        "death_attack_review_groups": {
+            "rows": len(review_groups), "match_classes": dict(review_counts),
+            "register_incidents_with_exact_url_overlap": count_matched(review_reverse, "url"),
+            "register_incidents_with_report_date_place_overlap": count_matched(review_reverse, "report_place"),
+        },
     },
     "method": {
         "exact_source_url": "Normalized exact URL equality between VIINA source URLs and register source URLs. Strong source overlap, not independent verification.",
-        "same_date_and_settlement": "Exact incident date and normalized settlement equality. Possible overlap only; distinct incidents can occur in one place on one day.",
-        "date_region_context_only": "Same date and normalized region; context only and not counted as a match.",
-        "no_match": "No exact URL or same-date/same-settlement match in the VIINA candidate subset. Does not prove absence from the full VIINA dataset.",
-        "lexicon": "Transparent broad multilingual headline flags for death wording, attack context, traffic/crime terms and possible negation. These are triage flags, not adjudication.",
+        "same_report_date_and_settlement": "VIINA date is the source report publication date. Compare it with the register source published_at date and normalized incident settlement. Possible overlap only.",
+        "same_incident_date_and_settlement": "Compare VIINA report date with register incident date. Secondary diagnostic only; publication and incident dates can differ.",
+        "region_context": "Same date and normalized region; context only and not counted as a match.",
+        "no_match": "No URL, date/place or date/region overlap in this VIINA candidate subset. Does not prove absence from all VIINA data.",
+        "lexicon": "Broad multilingual headline flags for death wording, attack context, traffic/crime terms and possible negation. Triage flags only.",
         "limits": "VIINA t_civcas_b identifies reports mentioning civilian casualties, not deaths specifically. One-per-day grouping can combine distinct events. No register record is changed."
     }
 }
@@ -263,9 +310,9 @@ audit = {
 (out / "README.md").write_text(
     "# VIINA / ukraine@war register cross-check\n\n"
     "Discovery-only crosswalk. No register records are changed or adjudicated.\n\n"
-    "The all-candidate crosswalk covers every VIINA event_1pd group with t_civcas_b=1 in the 1 October–9 December 2026 window. Separate subsets flag death-related wording and death wording plus attack context while excluding obvious traffic/crime and possible negation wording. These lexical flags are not a casualty classification.\n\n"
-    "exact_source_url means normalized exact URL equality with a register source URL. same_date_and_settlement means exact incident-date and normalized settlement equality and is only a possible overlap. date_region_context_only is context, not a match. no_exact_or_date_place_match does not prove absence from the full VIINA data.\n\n"
-    "The register snapshot is pinned to commit 37bde8bb5bed04c2d8e2c5d703846dde92797150 in abdymok/40. All original candidate URLs, headlines, VIINA group IDs and register incident IDs are retained.\n\n"
+    "VIINA date is the source report publication date, not necessarily the incident date. The cross-check tests exact source URL, report-publication-date plus settlement (using the register source published_at date), and incident-date plus settlement separately. Region-level coincidences are context only.\n\n"
+    "The all-candidate crosswalk covers every VIINA event_1pd group with t_civcas_b=1 from 1 October through 9 December 2026. Separate lexical subsets flag death wording and death wording plus attack context while excluding obvious traffic/crime and possible negation terms. These are triage flags, not casualty adjudication.\n\n"
+    "The register snapshot is pinned to commit 37bde8bb5bed04c2d8e2c5d703846dde92797150 in abdymok/40. Original URLs, headlines, VIINA group IDs and register incident IDs are retained.\n\n"
     "VIINA t_civcas_b identifies reports mentioning civilian casualties, not deaths specifically. The one-per-day filter can group distinct events. No match class is an adjudication.\n",
     encoding="utf-8"
 )
